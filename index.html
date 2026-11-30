@@ -84,29 +84,32 @@ textarea{min-height:76px;resize:vertical}
 #login h2{font-size:24px;font-weight:800}
 .err{color:var(--red);font-size:13px;font-weight:600;margin-top:12px;min-height:16px}
 .hide{display:none!important}
+.sync{font-size:12px;opacity:.85;margin-top:6px}
 </style>
 </head>
 <body>
 <div id="login"><div class="box">
   <div class="logo">✓</div>
-  <h2 id="lHead">Create your account</h2>
-  <div class="hint" id="lSub">Set a username and password to keep your tasks private.</div>
-  <label>Username</label><input id="lUser" autocomplete="username" placeholder="e.g. jenny">
+  <h2 id="lHead">Welcome back 👋</h2>
+  <div class="hint" id="lSub">Log in to see your tasks.</div>
+  <label>Email</label><input id="lUser" type="email" inputmode="email" autocomplete="email" placeholder="you@gmail.com">
   <label>Password</label><input id="lPass" type="password" autocomplete="current-password" placeholder="At least 4 characters">
   <div id="lConfWrap"><label>Confirm password</label><input id="lConf" type="password" placeholder="Type it again"></div>
   <div class="err" id="lErr"></div>
-  <div class="btns" style="margin-top:12px"><button class="btn pri" id="lBtn">Create account</button></div>
+  <div class="btns" style="margin-top:12px"><button class="btn pri" id="lBtn">Log in</button></div>
+  <div class="hint" style="text-align:center;margin-top:16px"><span id="lSwTx">New here?</span> <a href="#" id="lSw" style="color:var(--b1);font-weight:700;text-decoration:none">Create an account</a></div>
 </div></div>
 
 <div class="hero"><div class="wrap">
   <div class="top">
-    <div><div class="date" id="today"></div><div class="hi" id="greet">Hello!</div></div>
+    <div><div class="date" id="today"></div><div class="hi" id="greet">Hello!</div><div class="sync" id="sync"></div></div>
     <button class="iconbtn" id="menuBtn" aria-label="Menu">☰</button>
   </div>
   <div class="menu" id="menu">
     <button id="notifBtn">🔔 Turn on reminders</button>
     <button id="backupBtn">💾 Backup / Restore</button>
     <button id="logoutBtn">🚪 Log out</button>
+    <div class="hint" id="whoami" style="padding:8px 12px 6px;font-size:12px;border-top:1px solid var(--line);margin-top:4px"></div>
   </div>
   <div class="prog">
     <svg class="ring" viewBox="0 0 70 70"><circle class="bgc" cx="35" cy="35" r="29"/><circle class="fg" id="ringFg" cx="35" cy="35" r="29" stroke-dasharray="182.2" stroke-dashoffset="182.2" transform="rotate(-90 35 35)"/><text id="ringTx" x="35" y="40" text-anchor="middle">0%</text></svg>
@@ -139,6 +142,7 @@ textarea{min-height:76px;resize:vertical}
     <div><label>Date</label><input type="date" id="fDate"></div>
     <div><label>Reminder time</label><input type="time" id="fTime"></div>
   </div>
+  <div class="hint hide" id="emailHint" style="margin-top:6px">📧 We will email you when it is time.</div>
   <label>Priority</label>
   <div class="seg" id="fPri"><button type="button" data-v="high">High</button><button type="button" data-v="med" class="on">Medium</button><button type="button" data-v="low">Low</button></div>
   <label>Repeat</label>
@@ -164,7 +168,14 @@ const KEY='tasksko_v1';let tasks=[],filter='today',editId=null,mem=null,pri='med
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 function clean(a){if(!Array.isArray(a))return[];const D=/^\d{4}-\d{2}-\d{2}$/,T=/^\d{2}:\d{2}$/;return a.filter(t=>t&&typeof t==='object'&&t.title).map(t=>({id:/^[a-z0-9]+$/i.test(t.id)?String(t.id):uid(),title:String(t.title).slice(0,300),date:D.test(t.date)?t.date:'',time:T.test(t.time)?t.time:'',pri:['high','med','low'].includes(t.pri)?t.pri:'med',repeat:['none','daily','weekly','monthly'].includes(t.repeat)?t.repeat:'none',notes:String(t.notes||'').slice(0,2000),done:!!t.done,notified:!!t.notified}))}
 function load(){try{tasks=clean(JSON.parse(localStorage.getItem(KEY)))}catch(e){tasks=mem||[]}}
-function save(){mem=tasks;try{localStorage.setItem(KEY,JSON.stringify(tasks))}catch(e){}}
+function save(){mem=tasks;try{localStorage.setItem(KEY,JSON.stringify(tasks))}catch(e){}dirty=true;try{localStorage.setItem(KEY+'_dirty','1')}catch(e){}clearTimeout(pushT);pushT=setTimeout(push,700)}
+const API='https://script.google.com/macros/s/AKfycbziEBISkHfbYgQLRXG9GxNeHk2NqJviQsRw8Bx3alQNBs3k1wtxKWHdQ0w183FTet0X/exec';let dirty=false,pushT=null,pushing=false,sess=null;
+async function api(body){const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)});return r.json()}
+function setSync(m){const e=$('sync');if(e)e.textContent=m}
+async function push(){if(!sess||pushing||!dirty)return;pushing=true;dirty=false;setSync('Saving…');
+  try{const r=await api({action:'save',token:sess.token,tasks});if(r.ok){if(!dirty){setSync('✓ Synced');try{localStorage.removeItem(KEY+'_dirty')}catch(e){}}}else if(r.error==='AUTH'){pushing=false;logout('Please log in again');return}else{dirty=true;setSync('⚠ '+r.error)}}
+  catch(e){dirty=true;setSync('Offline · will sync when back online')}
+  pushing=false;if(dirty){clearTimeout(pushT);pushT=setTimeout(push,3000)}}
 const $=id=>document.getElementById(id);
 const pad=n=>String(n).padStart(2,'0');
 const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
@@ -214,9 +225,10 @@ document.querySelectorAll('#fPri button').forEach(b=>b.onclick=()=>setPri(b.data
 function openForm(id){editId=id||null;const t=id?tasks.find(x=>x.id===id):null;
   $('mTitle').textContent=t?'Edit task':'New task';$('save').textContent=t?'Save changes':'Save task';
   $('fTitle').value=t?t.title:'';$('fDate').value=t?t.date:todayStr();$('fTime').value=t?t.time:'';
-  setPri(t?t.pri:'med');$('fRep').value=t?t.repeat:'none';$('fNotes').value=t?t.notes:'';
+  setPri(t?t.pri:'med');$('emailHint').classList.toggle('hide',!(t&&t.time));$('fRep').value=t?t.repeat:'none';$('fNotes').value=t?t.notes:'';
   $('modal').classList.add('show');setTimeout(()=>$('fTitle').focus(),150)}
 $('addBtn').onclick=()=>openForm();
+$('fTime').oninput=()=>$('emailHint').classList.toggle('hide',!$('fTime').value);
 $('cancel').onclick=()=>$('modal').classList.remove('show');
 document.querySelectorAll('.modal').forEach(m=>m.onclick=e=>{if(e.target===m)m.classList.remove('show')});
 $('fTitle').onkeydown=e=>{if(e.key==='Enter')$('save').click()};
@@ -239,23 +251,40 @@ $('backupBtn').onclick=()=>{$('bText').value=JSON.stringify(tasks);$('bModal').c
 $('bClose').onclick=()=>$('bModal').classList.remove('show');
 $('bCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('bText').value);toast('Copied!')}catch(e){$('bText').select();toast('Select the text and copy it')}};
 $('bRestore').onclick=()=>{try{const d=JSON.parse($('bText').value);if(!Array.isArray(d))throw 0;tasks=clean(d);save();render();$('bModal').classList.remove('show');toast('Restored ✅')}catch(e){toast('That backup text is not valid')}};
-const AK='tasksko_acct',SK='tasksko_sess';
+const SK='tasksko_session';let reg=false;
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}return null}
 async function hash(u,p){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('tasksko|'+u.toLowerCase()+'|'+p));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
-let acct=null;try{acct=JSON.parse(ls(AK))}catch(e){}
-function setMode(){if(acct){$('lHead').textContent='Welcome back 👋';$('lSub').textContent='Log in to see your tasks.';$('lConfWrap').classList.add('hide');$('lBtn').textContent='Log in';$('lPass').placeholder='Your password'}}
-function enter(){$('login').classList.add('hide');load();render();check()}
-$('lBtn').onclick=async()=>{const u=$('lUser').value.trim(),p=$('lPass').value;$('lErr').textContent='';
-  if(!u||!p){$('lErr').textContent='Please enter your username and password';return}
-  if(!acct){if(p.length<4){$('lErr').textContent='Password must be at least 4 characters';return}
-    if(p!==$('lConf').value){$('lErr').textContent='Passwords do not match';return}
-    acct={u:u.toLowerCase(),d:u.slice(0,30),h:await hash(u,p)};ls(AK,JSON.stringify(acct));ls(SK,'1');enter();toast('Account created 💙');return}
-  if(u.toLowerCase()===acct.u&&await hash(u,p)===acct.h){ls(SK,'1');$('lPass').value='';enter()}else $('lErr').textContent='Wrong username or password'};
+let acct=null;
+function setMode(r){reg=r;$('lErr').textContent='';$('lHead').textContent=r?'Create your account':'Welcome back 👋';
+  $('lSub').textContent=r?'Use your email so we can send you reminders.':'Log in to see your tasks.';
+  $('lConfWrap').classList.toggle('hide',!r);$('lBtn').textContent=r?'Create account':'Log in';
+  $('lPass').placeholder=r?'At least 6 characters':'Your password';$('lSwTx').textContent=r?'Already have an account?':'New here?';$('lSw').textContent=r?'Log in':'Create an account'}
+$('lSw').onclick=e=>{e.preventDefault();setMode(!reg)};
+function startSession(s,serverTasks){sess=s;ls(SK,JSON.stringify(s));let n=s.email.split('@')[0].replace(/[._\d]+/g,' ').trim().split(' ')[0]||'there';acct={d:n.charAt(0).toUpperCase()+n.slice(1)};
+  $('whoami').textContent='Signed in as '+s.email;
+  if(serverTasks){tasks=clean(serverTasks);mem=tasks;dirty=false;try{localStorage.setItem(KEY,JSON.stringify(tasks));localStorage.removeItem(KEY+'_dirty')}catch(e){}}
+  $('login').classList.add('hide');render();if(serverTasks)check();setSync(serverTasks?'✓ Synced · email reminders on':'Syncing…')}
+$('lBtn').onclick=async()=>{const u=$('lUser').value.trim().toLowerCase(),p=$('lPass').value;$('lErr').textContent='';
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(u)){$('lErr').textContent='Please enter a valid email';return}
+  if(!p){$('lErr').textContent='Please enter your password';return}
+  if(reg){if(p.length<6){$('lErr').textContent='Password must be at least 6 characters';return}
+    if(p!==$('lConf').value){$('lErr').textContent='Passwords do not match';return}}
+  const b=$('lBtn'),t0=b.textContent;b.disabled=true;b.textContent='Please wait…';
+  try{const r=await api({action:reg?'register':'login',email:u,ph:await hash(u,p)});
+    if(!r.ok){$('lErr').textContent=r.error||'Something went wrong';return}
+    $('lPass').value='';$('lConf').value='';const wasReg=reg;startSession({email:r.email,token:r.token},r.tasks);if(wasReg)toast('Account created 💙 Check your email!')}
+  catch(e){$('lErr').textContent='No internet connection. Try again.'}
+  finally{b.disabled=false;b.textContent=t0}};
 $('lUser').onkeydown=$('lPass').onkeydown=$('lConf').onkeydown=e=>{if(e.key==='Enter')$('lBtn').click()};
-$('logoutBtn').onclick=()=>{ls(SK,null);setMode();$('lPass').value='';$('login').classList.remove('hide')};
-if(acct&&!acct.d)acct.d=acct.u;
-setMode();if(acct&&ls(SK)==='1')enter();
-setInterval(()=>{if($('login').classList.contains('hide')){check();render()}},30000);
+function logout(msg){sess=null;acct=null;dirty=false;ls(SK,null);tasks=[];mem=null;try{localStorage.removeItem(KEY);localStorage.removeItem(KEY+'_dirty')}catch(e){}
+  setSync('');setMode(false);$('login').classList.remove('hide');if(msg)$('lErr').textContent=msg}
+$('logoutBtn').onclick=async()=>{if(dirty){clearTimeout(pushT);await push()}logout()};
+async function refresh(){if(!sess||dirty||pushing)return;try{const r=await api({action:'load',token:sess.token});if(r.ok&&!dirty&&!pushing){tasks=clean(r.tasks);mem=tasks;try{localStorage.setItem(KEY,JSON.stringify(tasks))}catch(e){}render();check();setSync('✓ Synced · email reminders on')}else if(r.error==='AUTH')logout('Please log in again')}catch(e){setSync('Offline · showing saved tasks')}}
+(function boot(){let s=null;try{s=JSON.parse(ls(SK))}catch(e){}
+  if(s&&s.token&&s.email){load();startSession(s,null);dirty=ls(KEY+'_dirty')==='1';if(dirty)push();else refresh()}else setMode(false)})();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&sess){dirty?push():refresh()}});
+window.addEventListener('online',()=>{if(dirty)push()});
+setInterval(()=>{if(sess){check();render();if(dirty)push()}},30000);
 </script>
 </body>
 </html>
